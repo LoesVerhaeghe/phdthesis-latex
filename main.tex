@@ -1,0 +1,356 @@
+\documentclass[a4paper,12pt,twoside,openright]{book}
+
+%---------------------------------------------------------------------------
+% Packages
+%---------------------------------------------------------------------------
+
+% --- Layout ---
+\usepackage{a4wide}
+\usepackage{pdflscape}
+\usepackage{afterpage}
+\usepackage{bibunits}
+%\usepackage[auto]{chappg}
+%\usepackage{lineno}
+
+% --- Captions ---
+\usepackage[font={small},labelfont={bf,sf},width=0.8\textwidth, singlelinecheck=false]{caption}
+%\usepackage[font={small},labelfont={bf,sf},hang,singlelinecheck=false]{caption}
+
+% --- Section titles ---
+\usepackage[calcwidth,newparttoc]{titlesec}
+
+% --- Table of contents ---
+\usepackage{titletoc}
+\usepackage[titletoc]{appendix}
+
+%\usepackage{minitoc}
+% --- Hyper reference ---
+\usepackage[plainpages=false]{hyperref}
+\usepackage{url}
+
+% --- Color text ---
+\usepackage{xcolor}
+%\usepackage[cmyk]{xcolor}
+
+% --- Fonts and spaces ---
+\usepackage{xspace}
+\usepackage{amsfonts}
+\usepackage{amssymb}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\usepackage{textgreek}
+%\usepackage{times}
+%\usepackage[normalem]{ulem}
+
+% --- Indexing ---
+%\usepackage{makeidx} 
+
+% --- Figures and tables ---
+%\usepackage{caption}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{multirow}
+\usepackage{multicol}
+\usepackage{blindtext, subfig}
+\usepackage{subcaption}
+\usepackage{flafter} 
+\usepackage{threeparttable}
+\usepackage{booktabs} 
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{siunitx}
+\usepackage{graphicx}
+\usepackage{svg}
+\usepackage{epstopdf}
+\usepackage{longtable}
+%\usepackage{tikz}
+%\usetikzlibrary{arrows,shapes,calendar,matrix,backgrounds,folding}
+%\usepackage{wrapfig}
+%\usepackage{floatflt}
+
+% --- Math ---
+\usepackage{amsmath}
+\usepackage{bm}
+\usepackage{textcomp}
+\usepackage{bigints}
+%\usepackage[garamond]{mathdesign}
+%\usepackage{pmat}
+
+% --- Algorithms ---
+\usepackage[ruled]{algorithm2e}
+%\usepackage{algorithm}  
+%\usepackage{algorithmic}
+
+% --- Bibliography ---
+\usepackage[square,sort]{natbib}
+\usepackage{enumitem}
+\usepackage{lipsum}
+\usepackage{ifthen}
+\usepackage{lscape}
+\usepackage{pdfpages}
+\usepackage{rotating}
+
+% --- Commands and Adaptations ---
+
+% Define symbol -
+\DeclareUnicodeCharacter{2212}{-}
+
+% Blinding footnotes
+\newcommand\blfootnote[1]{%
+  \begingroup
+  \renewcommand\thefootnote{}\footnote{#1}%
+  \addtocounter{footnote}{-1}%
+  \endgroup}
+
+% Set interline stretch
+\renewcommand{\baselinestretch}{1.2}
+
+% Space between two paragraphs
+\newcommand{\npar} {\par \vspace{2.3ex plus 0.3ex minus 0.3ex}}
+
+% Indentations
+\setlength{\parindent}{0cm}
+
+% Vertical space
+\raggedbottom
+
+% Colors 
+\definecolor{codeGreen}{rgb}{0,0.6,0}
+
+% Subscripts and superscripts in the text and tables
+\newcommand{\superscript}[1]{\ensuremath{^{\textrm{#1}}}} 
+\newcommand{\subscript}[1]{\ensuremath{_{\textrm{#1}}}}
+\newcommand{\sms}[1]{\mbox{\tiny{#1}}}
+\newcommand{\lss}[1]{_{\mbox{\tiny{#1}}}}
+\newcommand{\uss}[1]{^{\mbox{\tiny{#1}}}}
+
+% --- Glossary of abbreviations and symbols ---
+\usepackage[toc,acronym,shortcuts,nonumberlist]{glossaries}
+\makeglossaries
+\makeindex
+
+% --- Code visualization ---
+\usepackage{listings}
+\lstset{language=Python,               
+    	basicstyle=\footnotesize\ttfamily,       
+    	numbers=left,              
+    	numberstyle=\scriptsize,      
+    	stepnumber=1,                   
+    	numbersep=5pt,                  
+    	backgroundcolor=\color{white},
+    	showspaces=false,              
+    	showstringspaces=false,       
+    	showtabs=false,               
+    	frame=none,       
+    	tabsize=2,          
+    	captionpos=b,         
+    	breaklines=true,      
+    	breakatwhitespace=false,   
+    	xleftmargin=15pt,
+    	xrightmargin=5pt,
+    	commentstyle=\color{codeGreen},   
+    	keywordstyle=\color{blue},
+    	stringstyle=\color{orange},
+    	escapeinside={\%*}{*}}
+
+
+% --- Style ---
+\definecolor{chapterGray}{rgb}{0.85,0.85,0.85}
+
+% Part label
+\titleformat{\part}[display]{\flushright\bfseries\vspace{-10cm}} 
+{\usefont{OT1}{pag}{b}{n}\fontsize{50}{54}\selectfont{PART~\thepart}} {0pt} {\vspace{0.5cm}\huge\usefont{OT1}{pag}{m}{n}\fontsize{25}{30}\selectfont\uppercase} [\thispagestyle{empty}\pagecolor{chapterGray}]
+
+% Chapter label
+\titleformat{\chapter}[display]{\flushright\vspace{-3cm}\pagecolor{white}}
+{\usefont{OT1}{pag}{b}{n}\fontsize{30}{34}\selectfont {CHAPTER~\thechapter}}{10pt}{\usefont{OT1}{pag}{m}{n}\fontsize{22}{24}\selectfont}[{\thispagestyle{empty}\vspace{3cm}}]
+
+% Section label
+\titleformat{\section}[hang]{}
+{\usefont{OT1}{pag}{b}{n}\fontsize{14}{16}\selectfont\thesection}{16pt}{\usefont{OT1}{pag}{b}{n}\fontsize{14}{16}\selectfont}[{}\vspace{0.25cm}]
+
+% Subsection label
+\titleformat{\subsection}[hang]{}
+{\usefont{OT1}{pag}{b}{n}\selectfont\thesubsection}{13pt}{\usefont{OT1}{pag}{b}{n}\selectfont}[{}\vspace{0.25cm}]
+
+% Subsubsection label
+\titleformat{\subsubsection}[hang]{\sffamily}
+{\usefont{OT1}{pag}{m}{n}\fontsize{11}{12}\selectfont\thesubsubsection}{13pt}{\usefont{OT1}{pag}{m}{n}\fontsize{11}{12}\selectfont}[{}\vspace{0.05cm}]
+
+% Chapter pages
+\fancypagestyle{plain}{%
+\fancyhf{}
+\fancyfoot[C]{\helv \thepage}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}}
+
+% Headers and footers
+\renewcommand{\chaptermark}[1]
+ {\markboth{\MakeUppercase{CHAPTER~\thechapter \mdseries{~~~#1}}}{}}
+\renewcommand{\sectionmark}[1]
+ {\markright{\MakeUppercase{\thesection \mdseries{~~~#1}}}}
+\renewcommand{\footrulewidth}{0pt}
+\newcommand{\helv}{%
+\fontfamily{phv}\fontseries{b}\fontsize{8}{10}\selectfont}
+
+% Math commands
+\newcommand{\ismatrix}[1]{\bm{#1}}
+\newcommand{\isvector}[1]{\bm{#1}}
+\newcommand{\isstate}[1]{\mathrm{#1}}
+\newcommand{\isunit}[1]{\mathrm{#1}}
+\DeclareMathOperator*{\E}{E}
+
+% Miscellaneous styles
+\setcounter{tocdepth}{2}
+\setlength{\headheight}{21pt}
+\widowpenalty=10000
+\clubpenalty=10000
+
+% --- PDF document metadata ---
+\hypersetup{
+    pdfauthor = {Nusret Ipek},
+    pdftitle = {TITLE},
+    pdfkeywords = {Animal dominance}}
+
+
+%---------------------------------------------------------------------------
+% Document 
+%---------------------------------------------------------------------------
+
+\begin{document}
+
+%---------------------------------------------------------------------------
+% Front matter 
+%---------------------------------------------------------------------------
+
+% --- Title page ---
+\input{components/titlePage.tex} 
+\cleardoublepage
+\frontmatter
+
+% Special numbering format
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[C]{\helv \thepage}
+
+% Title format
+\titleformat{\chapter}[display]{\flushright\vspace{-3cm}\pagecolor{white}}
+{\usefont{OT1}{pag}{b}{n}\fontsize{30}{34}\selectfont {CHAPTER~\thechapter}}{10pt}{\usefont{OT1}{pag}{b}{n}\fontsize{30}{34}\selectfont}[{\thispagestyle{plain}\vspace{3cm}}]
+
+
+% --- Acknowledgements ---
+%\input{components/acknowledgements.tex}
+
+
+% --- Summary ---
+%\input{components/abstractEnglish.tex}
+%\input{components/abstractDutch.tex}
+
+
+% --- Table of contents ---
+\addcontentsline{toc}{chapter}{Contents} 
+\tableofcontents
+
+%\newpage
+%\thispagestyle{empty}
+
+
+% --- Glossaries (symbols and abbreviations) ---
+%\input{symbols}  	
+\input{abbreviations}
+\printglossary[type=\acronymtype,title=List of Abbreviations]
+
+
+% --- List of figures and tables ---
+\addcontentsline{toc}{chapter}{\listfigurename}
+\listoffigures
+
+\addcontentsline{toc}{chapter}{\listtablename}
+\listoftables
+
+% --- Thesis outline ---
+\input{outline} 
+
+
+%---------------------------------------------------------------------------
+% Thesis 
+%---------------------------------------------------------------------------
+
+% Title format
+\titleformat{\chapter}[display]{\flushright\vspace{-3cm}\pagecolor{white}}
+{\usefont{OT1}{pag}{b}{n}\fontsize{30}{34}\selectfont {CHAPTER~\thechapter}}{10pt}{\usefont{OT1}{pag}{m}{n}\fontsize{22}{24}\selectfont}[{\thispagestyle{empty}\vspace{3cm}}]
+
+% --- Text ---
+\mainmatter
+
+% Special numbering format
+\fancyhf{}
+\fancyhead[LE,RO]{\helv \thepage}
+\fancyhead[LO]{\helv \leftmark}
+\fancyhead[RE]{\helv \rightmark}
+\renewcommand{\headrulewidth}{0.15pt}
+
+
+% --- Parts ----
+\part{Introduction}
+\input{chapters/0-Introduction}
+
+\part{Methodological and Experimental Chapters}
+\input{chapters/1-image_analysis}
+
+\part{Epilogue}
+
+% --- Appendix ---
+\part{Appendices}
+\appendix
+\setcounter{chapter}{-1}
+\appendix
+
+% Title format
+\renewcommand{\chaptermark}[1]%
+{\markboth{\MakeUppercase{APPENDIX~\thechapter \mdseries{~~~#1}}}{}}
+\titleformat{\chapter}[display]{\flushright\vspace{-3cm}\pagecolor{white}}
+{\usefont{OT1}{pag}{b}{n}\fontsize{30}{34}\selectfont {APPENDIX~\thechapter}}{10pt}{\usefont{OT1}{pag}{m}{n}\fontsize{22}{24}\selectfont}[{\thispagestyle{empty}\vspace{3cm}}]
+
+
+% --- Bibliography ---
+\chapter{Bibliography}
+\begingroup
+\renewcommand{\chapter}[2]{}
+\clearpage
+\newpage
+~
+\thispagestyle{empty}
+\clearpage
+\newpage
+
+\bibliographystyle{apalike}
+\bibliography{references.bib}
+\endgroup
+\clearpage
+\thispagestyle{empty}
+
+% --- Curriculum Vitea (CV) --- 
+\chapter{Curriculum vitea}
+\clearpage
+\newpage
+%\includepdf[pages=-, width=\paperwidth, height=\paperheight]{initialCV.pdf}
+\clearpage\thispagestyle{empty}
+\newpage
+~
+\clearpage\thispagestyle{empty}
+
+% --- Text ---
+\backmatter
+
+% Special numbering format
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[C]{\helv \thepage}
+
+% Title format
+\titleformat{\chapter}[display]{\flushright\vspace{-3cm}\pagecolor{white}}
+{\usefont{OT1}{pag}{b}{n}\fontsize{30}{34}\selectfont {CHAPTER~\thechapter}}{10pt}{\usefont{OT1}{pag}{b}{n}\fontsize{30}{34}\selectfont}[{\thispagestyle{plain}\vspace{3cm}}]
+
+\end{document}
+
+%%% Checkpoint %%%

@@ -1,0 +1,445 @@
+\chapter{Image analysis}
+\pagenumbering{arabic}
+\label{chap:image_analysis}
+
+
+
+\section{Abstract}
+Activated sludge microscopy provides valuable information on sludge quality, but manual assessment is time-consuming and difficult to scale. This study investigates the potential of existing microscopy archives to automate parts of this assessment. A historical dataset from 321 wastewater resource recovery facilities (WRRFs) in Belgium is used to compare conventional quantitative image analysis (QIA) with three machine learning (ML) approaches. A pretrained segmentation model successfully identifies flocs and filaments in images from an independent dataset, demonstrating its transferability to historical archives. ML approaches outperform conventional QIA in predicting morphological and qualitative sludge characteristics. These findings demonstrate the potential of ML to extract information from existing archives, supporting automated sludge assessment and future digital monitoring and decision-support systems.
+
+
+\section{Introduction}
+Historically, optical microscopy has been widely used to characterize activated sludge, providing information on floc morphology, structure and composition, as well as the presence and abundance of different microorganisms and microbial arrangements (Costa et al., 2022). In conventional practice, this information is predominantly interpreted manually by experienced practitioners. Such assessments can be time-consuming, subject to inter-observer variability and difficult to standardize. Consequently, Quantitative Image Analysis (QIA) techniques have been developed to extract objective morphological and structural descriptors from activated sludge images and support process monitoring and assessment (Costa et al., 2013). More recently, advances in deep learning and computer vision have stimulated increasing interest in learning directly from activated sludge microscopy images, with applications including microorganism recognition, filament detection and sludge classification (add refs). However, these image-analysis approaches have generally been investigated separately, with limited comparison between established QIA and more recent deep-learning methods. Moreover, it remains unclear to what extent information contained in activated-sludge microscopy can be extracted and transformed into increasingly higher-level information, from quantitative image descriptors to sludge characteristics and ultimately to textual interpretations or operationally relevant advice. This study explores a range of image-analysis approaches for extracting different types of information from activated sludge microscopic images. Such developments are particularly relevant with the emergence of automated microscopy systems capable of generating large volumes of images with limited human intervention. Efficient methods for processing, interpreting and translating these images into actionable information may therefore become an important component of future automated monitoring and decision-support systems for wastewater resource recovery facilities (WRRFs). This study uses a large historical dataset of activated-sludge microscopy images to evaluate different approaches for extracting information from these images. A segmentation model was developed to distinguish sludge flocs, filaments and background across diverse microscopy images, after which four different image-based prediction approaches were compared for the automated characterization of sludge properties.
+
+
+write something about subjectivity of the labels
+
+
+% =====================================================================
+\section{The Aquafin dataset}
+\label{sec:dataset_aquafin}
+
+\subsection{Origin of the data}
+The Aquafin dataset originates from the historical archive of Aquafin NV, the utility responsible for municipal wastewater treatment in Flanders, Belgium, and covers the period from July 2008 to October 2026. When an operational question arises at one of its \glspl{wrrf}, an activated sludge sample is sent to the laboratory for a microscopic inspection. Such inspections are requested for different reasons, for example to diagnose operational problems such as poor settling or foaming, to follow up on earlier observations, to evaluate the effect of process changes, or to assess sludge quality in general. Microscopic inspections are therefore not performed at a fixed frequency, and the number of inspections, as well as the type and number of images acquired per inspection, varies between \glspl{wrrf} and over time.\npar
+
+Two sources of information are available. The first is an overview table in which the laboratory records every microscopic inspection, including its identifiers, the \gls{wrrf}, the sampling date and the observations of the laboratory technician. The second is a file archive of 52\,432 files in which the images acquired during these inspections are stored. This archive is unstructured and highly heterogeneous: besides microscopic images acquired with different techniques and at different magnifications, it contains non-microscopic images (e.g.\ photographs of sludge samples and physical treatment plants) as well as spreadsheets, PDF reports and Word documents. Importantly, the images are not explicitly linked to the entries in the overview table, and no metadata are provided to support their identification or interpretation. A multi-step curation procedure is therefore applied to obtain a structured dataset in which each microscopic image is linked to the corresponding inspection, and thus to the observations recorded for that inspection.\npar
+
+\subsection{Data curation}
+\label{sec:aquafin_curation}
+
+\paragraph{Step 1 -- Linking files to inspections.}
+The overview table serves as the reference for the curation. For each of the 8\,451 recorded microscopic inspections, it contains an order number, a sample barcode, the \gls{wrrf} and the sampling date. The archive is searched recursively, and a file in the archive is linked to a microscopic inspection when the order number or the sample barcode of that inspection appears in its file path. For inspections without linked image files but with linked PDF or Word documents, the images embedded in these documents are extracted and linked instead.\npar
+
+For each link, a confidence score $c$ is calculated from two independent sources of information:
+\begin{equation}
+    c = 0.5\,s_\mathrm{loc} + 0.5\,s_\mathrm{time}, \qquad s_\mathrm{time} = \max\left(0,\ 1 - \frac{\Delta d}{30}\right),
+\end{equation}
+where $s_\mathrm{loc}$ equals 1 if the name of the \gls{wrrf} location appears in the file path and 0 otherwise, and $\Delta d$ is the absolute difference in days between the sampling date and the acquisition date of the image. The acquisition date is taken from the metadata of image files and from the creation date of PDF and Word documents. Links with a date difference of more than 14 days are discarded. This results in 31\,624 images linked to 3\,086 inspections.\npar
+
+\paragraph{Step 2 -- Separating microscopic from non-microscopic images.}
+The linked images still include non-microscopic images, such as photographs of sludge samples, pictures of the \glspl{wrrf} and figures embedded in reports. These are removed with a binary image classifier, which is developed on the complete archive, independently of the linking step, in an iterative human-in-the-loop procedure. First, an initial set of approximately 2\,500 training and 100 test images is selected using zero-shot classification with OpenCLIP \citep{ilharco_gabriel_2021_5143773}, and all labels are verified manually. A classifier with a ResNeXt-101 backbone \citep{Xie2016aggregated} pretrained on ImageNet is trained on this set and applied to the full archive. All images classified as non-microscopic, together with a random subset of the images classified as microscopic, are then checked manually, and the resulting labels are used to retrain a classifier with the same architecture. In a final pass, this classifier is applied to the full archive again, and images for which its prediction disagrees with the previous label are checked and corrected where necessary. Applying the final classifier to all linked images with a probability threshold of 0.5 yields 27\,458 microscopic images linked to 2\,592 inspections.\npar
+
+\paragraph{Step 3 -- Verification of the links.}
+The links between microscopic images and inspections are verified manually in two steps. First, images linked to more than one inspection are assigned to the correct inspection. Second, all remaining links with a confidence score below 0.9 are checked. All checked links were found to be either correct or were corrected. After this step, the dataset contains 27\,454 microscopic images linked to 2\,591 inspections.\npar
+
+\paragraph{Step 4 -- Microscopy technique.}
+Because part of the analyses in this chapter is restricted to phase-contrast images, a second binary classifier is trained to distinguish phase-contrast images from images acquired with other techniques, such as bright-field microscopy (with or without staining), dark-field microscopy and microscopy with polarising filters. An EfficientNet-B0 network \citep{tan2019efficientnet} pretrained on ImageNet is used, with its final layer replaced by a two-class output, and the whole network is fine-tuned. This classifier is again developed in two rounds. A first model is trained on 430 manually labelled images (178 phase-contrast and 252 non-phase-contrast) and applied to all microscopic images. From its predictions, a random sample of 500 images per predicted class is drawn, supplemented with all predictions with a confidence below 0.66. These images are checked and corrected manually, resulting in a curated set of 1\,858 images (771 phase-contrast and 1\,087 non-phase-contrast). The final model is trained on this set and applied to all microscopic images. This yields 16\,228 phase-contrast and 11\,226 non-phase-contrast images in the linked image dataset.\npar
+
+\paragraph{Step 5 -- Magnification.}
+The magnification at which an image was acquired is not stored in its metadata, but most images contain a scale bar with a printed length (e.g.\ \SI{100}{\micro\metre}). This label is read with \gls{OCR}, using the pretrained PaddleOCR PP-OCRv5 text detection and recognition models \citep{cui2026pp} without further training. From the recognised text, only labels of the form ``number~\si{\micro\metre}'' with an \gls{OCR} confidence of at least 0.5 are retained. A label is considered valid only if its value is one of the scale-bar lengths that occur in the archive (1, 5, 10, 20, 50, 100, 150, 200, 500 or \SI{1000}{\micro\metre}). If no valid label is found, \gls{OCR} is repeated at a higher resolution and with lower detection thresholds, and the valid label closest to the bottom of the image is retained. Images without a valid label are marked as having an unknown scale. In this way, a valid scale bar is found in 19\,737 of the 27\,454 microscopic images. Combined with the length of the scale bar in pixels, this label gives the pixel size in \si{\micro\metre} per pixel. Of the phase-contrast images, 11\,760 have a known scale, of which 8\,664 contain a \SI{100}{\micro\metre} scale bar, corresponding to images acquired at a magnification of 100×.\npar
+
+\subsection{Structure of the curated dataset}
+\label{sec:aquafin_structure}
+After curation, the dataset contains 27\,454 microscopic images associated with 2\,591 inspections. Each inspection corresponds to one sample, taken at a specific \gls{wrrf} on a specific date, and is linked to the observations that the laboratory technician recorded for that sample in the overview table. A single inspection usually comprises multiple images. During an inspection, the laboratory technician scans the microscope slide and captures images of several fields of view, for example to document a representative overview of the sludge or a specific observation such as a specific organism type or non-organic particles. These images can be acquired at different magnifications and with different microscopy techniques. The number of images available per inspection ranges from 1 to 89, with a median of 8 and a mean of 10.4. Each image belongs to exactly one inspection. The observations of the laboratory technician, however, are recorded once per inspection and not for individual images. They represent the technician's overall assessment of the sample, which is based on the inspection of one or more microscopic slides rather than on the stored images alone.\npar
+
+
+% =====================================================================
+\section{Segmentation model}
+\label{sec:segmentation}
+A segmentation model is first developed to identify flocs, filamentous bacteria and background in microscopic images of activated sludge. The trained model is subsequently used to extract quantitative image features, which serve as input to the downstream prediction models. Model training is performed using two annotated datasets of activated sludge microscopy images from sources other than Aquafin. Its transferability is then evaluated on an independent test set of annotated images from the Aquafin dataset.
+
+\subsection{Data}
+The data used for training the segmentation model is obtained from two complementary datasets, providing microscopic images of activated sludge from different wastewater treatment contexts.\npar
+
+The first dataset, hereafter referred to as Dataset A, is obtained from an openly available dataset published by \cite{zhao2025toward}. The activated sludge samples used in this dataset are collected from the aeration tank outlets of different \glspl{wrrf} in China. To prepare the microscopic slides, approximately 0.05-0.1 mL of sludge is placed on a clean glass slide and covered with a coverslip. Phase-contrast microscopy images of the activated sludge are acquired with an inverted optical phase-contrast microscope (Nikon Eclipse TS100) at a resolution of 2048 × 1536 pixels and a magnification of 100×. To ensure representative sampling, 36 non-overlapping microscopic images are acquired from each sludge sample following a Z-shaped path from the upper-left to the lower-right corner. The dataset consists of 505 images with pixel-level annotations. Each image is labeled according to three semantic categories: background, flocs, and filamentous bacteria. A quality-control procedure was applied to ensure high-quality and consistent pixel-level annotations across the dataset.\npar
+
+To complement Dataset A with images obtained under different experimental conditions, Dataset B was collected during a 1.5-year measurement campaign at a pilot-scale \gls{wrrf} in Québec, Canada. Activated sludge samples are collected weekly from the aeration tank. For microscopic analysis, 40 µL subsamples are placed on a glass slide and covered with a coverslip. Ten images are captured per subsample at a magnification of 100× with a Nikon Eclipse 50i phase-contrast microscope, resulting in at least 40 images per inspection and a total of 4970 images with a resolution of 1280 × 960 pixels. From this dataset, 12 images are randomly selected, while ensuring that most selected images contain both flocs and filamentous bacteria. These images are manually annotated by the author using the napari image viewer \citep{napari}, according to the same three semantic categories as Dataset A: background, flocs, and filamentous bacteria. These images are included to expose the segmentation model to additional variability in sludge characteristics and image acquisition conditions. Figure \ref{fig:segmentation_examples} shows example images of both datasets with their annotated masks.\npar
+
+\begin{figure*}[htbp]
+    \centering
+
+    % Dataset labels
+    \makebox[0.48\textwidth]{\centering\textbf{Dataset A}}
+    \hfill
+    \makebox[0.48\textwidth]{\centering\textbf{Dataset B}}
+
+    \vspace{0.2cm}
+
+    % Original images
+    \includegraphics[width=0.24\textwidth]{images/image_analysis/annotation_figures/37_original.png}
+    \hfill
+    \includegraphics[width=0.24\textwidth]{images/image_analysis/annotation_figures/0109bin10_original.png}
+    \hspace{0.01\textwidth}
+    \includegraphics[width=0.24\textwidth]{images/image_analysis/annotation_figures/im_317_original.png}
+    \hfill
+    \includegraphics[width=0.24\textwidth]{images/image_analysis/annotation_figures/im_2032_original.png}
+
+    \vspace{0.2cm}
+
+    % Segmentation masks
+    \includegraphics[width=0.24\textwidth]{images/image_analysis/annotation_figures/37_mask_colored.png}
+    \hfill
+    \includegraphics[width=0.24\textwidth]{images/image_analysis/annotation_figures/0109bin10_mask_colored.png}
+    \hspace{0.01\textwidth}
+    \includegraphics[width=0.24\textwidth]{images/image_analysis/annotation_figures/im_317_mask_colored.png}
+    \hfill
+    \includegraphics[width=0.24\textwidth]{images/image_analysis/annotation_figures/im_2032_mask_colored.png}
+
+    \caption{Examples of microscopic images of activated sludge (top row) and the manually annotated segmentation masks (bottom row) from Dataset A (left) and Dataset B (right).  (black: background; red: flocs; green: filamentous bacteria).}
+    \label{fig:segmentation_examples}
+\end{figure*}
+
+Dataset~A is first split into 404 images used for model development and 101 held-out images. The 404 development images are further divided into 364 training images (90\%) and 40 validation images (10\%). Dataset~B is split into 9 training and 3 validation images. The validation subsets of both datasets are used to monitor training and determine the number of epochs. The 101 held-out images of Dataset~A serve as a selection set to compare model variants, tune hyperparameters, and choose post-processing parameters such as the segmentation thresholds (Section~\ref{sec:segmentation_inference}). Because Dataset~B is much smaller, its images are oversampled during training with a weighted random sampler that gives them a sampling weight 10 times higher than that of Dataset~A images. Sampling is performed with replacement, so different random crops of the same image can be presented during training.\npar
+
+In addition, an independent test set is used to evaluate the final segmentation performance. This test set consists of 20 center crops of $512\times512$ pixels taken from randomly selected phase contrast images with a magnification of 100× of the Aquafin dataset (Section~\ref{sec:dataset_aquafin}), again ensuring that most crops contain both flocs and filamentous bacteria. The crops are manually annotated by the author in napari, following the same procedure as for Dataset~B. These images are not used at any stage of training or model selection.\npar
+
+\subsection{Methods}
+
+\subsubsection{Model setup}
+SegFormer is selected as the segmentation model because it shows good performance for the segmentation of phase-contrast images of activated sludge in \cite{zhao2025toward}. SegFormer is a simple yet powerful semantic segmentation architecture that combines a hierarchical Transformer encoder with a lightweight \gls{mlp} decoder. The hierarchical Transformer encoder produces multiscale features, allowing the model to capture information at different spatial scales. In addition, the lightweight MLP decoder aggregates features from different encoder stages, combining local and global information while avoiding the need for a complex decoder architecture \citep{xie2021segformer}.\npar
+
+The SegFormer model is trained to classify each pixel of the microscopic images into three classes: background, flocs, and filamentous bacteria. It is implemented using the Segmentation Models PyTorch framework \citep{Iakubovskii:2019}, with a MiT-B3 encoder pretrained on ImageNet and a decoder with 128 channels. Both MiT-B1 and MiT-B3 encoders were evaluated, with MiT-B3 yielding better segmentation performance on the held-out test data of dataset A. \npar
+
+Images are padded to a size of 512 × 512 pixels and randomly cropped to this size before being passed to the model. Data augmentation is applied to the training images to increase variability and improve model robustness to differences in image orientation and imaging conditions. The augmentations include random scale resizing, horizontal and vertical flipping, 90° rotations, affine transformations, blurring, brightness and contrast adjustments, gamma transformations, and downscaling. Slightly stronger augmentation settings are applied to Dataset B because of its smaller number of images and its higher sampling frequency during training. Pixel intensities are normalized using the ImageNet mean and standard deviation. For validation, images are padded where necessary and center-cropped to 512 × 512 pixels.\npar
+
+The model is trained using a combination of weighted cross-entropy and multiclass Dice loss, with weights of 0.4 and 0.6, respectively. The cross-entropy loss uses class weights of 0.05, 0.30, and 0.65 for background, flocs, and filamentous bacteria, respectively, to account for the class imbalance. The Dice loss is calculated for the floc and filament classes. The model parameters are optimized using AdamW with a learning rate of 0.00024 and a weight decay of 0.01. Training is performed with a batch size of 4 for a maximum of 300 epochs, with a polynomial learning-rate decay. Early stopping with a patience of 20 epochs is applied based on the validation loss. The learning rate and the relative weights of the cross-entropy and Dice losses are tuned manually, by comparing a limited number of settings on the held-out selection set of Dataset~A; no systematic hyperparameter search is performed. Once the model configuration and training parameters are established, the model is retrained on all available annotated images, including the 101 held-out ones, for the number of epochs determined during model development. An exception is made for the model trained on Dataset~A only, for which early stopping selected a very early epoch; this model is retrained for 15 epochs (Section~\ref{sec:segmentation_results_training}). Training was performed on an NVIDIA RTX 5000 Ada Generation GPU with CUDA 11.8 acceleration.\npar
+
+\subsubsection{Inference and post-processing}
+\label{sec:segmentation_inference}
+Since the model is trained on $512\times512$ crops, images larger than this size are segmented using a sliding-window approach. Each image is divided into tiles of $512\times512$ pixels with an overlap of 64 pixels between neighbouring tiles. Tiles at the image borders that are smaller than $512\times512$ pixels are zero-padded before being passed to the model, and the padded region is removed from the prediction afterwards. For each tile, the model output is converted to class probabilities using a softmax function, and the probabilities of overlapping tiles are averaged. This results in a probability map for each of the three classes with the same size as the original image.\npar
+
+The final segmentation mask is obtained by applying class-specific thresholds to the probability maps of flocs and filamentous bacteria. These thresholds are determined on the 101 images of the selection set of Dataset~A, using the final model. Since these images are included in the final training data, the thresholds may be slightly optimistic; their suitability for unseen images is verified on the independent Aquafin test set. For each class, the probabilities of all pixels in the selection set are pooled and compared with the corresponding binary ground-truth masks (class versus all other classes) to construct a precision--recall curve. The threshold that maximises the F1 score along this curve is then selected, resulting in separate thresholds for flocs and filamentous bacteria.\npar
+
+\subsubsection{Model selection and evaluation}
+\label{sec:segmentation_model_selection}
+Two model variants are compared: a model trained on Dataset~A only and a model trained on Datasets~A and~B combined. Their performance is first evaluated on the data sources used for training. On the held-out selection set of Dataset~A, both models are assessed quantitatively with the evaluation metrics described below, complemented by a visual inspection of the predicted masks. Since the final models are retrained on all annotated images, including this selection set, this evaluation is performed with the models obtained during model development, i.e.\ before retraining. For the model trained on Dataset~A only, this is the model selected by early stopping. Because Dataset~B contains only two validation images, performance on this dataset is assessed by visual inspection only. Next, the transferability of the segmentation model to new image sources is investigated, since the model is ultimately applied to the Aquafin dataset. A model trained on a single, relatively homogeneous dataset may learn features that are specific to its acquisition conditions and may therefore generalise poorly to images from other sources. This raises the question of whether one annotated dataset is sufficient to obtain a transferable model, or whether training data from multiple sources is needed. To address this question, the two model variants are compared on the independent annotated Aquafin test set, using the final, retrained versions of both models. Dataset~B differs from Dataset~A in microscope, sample preparation and treatment plant, but neither dataset originates from Aquafin.\npar
+
+Both training datasets and the annotated test set consist of phase-contrast images acquired at a magnification of 100×. The Aquafin dataset, however, also contains images acquired at other magnifications and with other microscopy techniques. To explore the limits of transferability beyond the conditions represented in the training data, the final model is additionally applied to a selection of Aquafin images acquired at a higher magnification (1000×) and with other microscopy techniques (e.g.\ bright-field microscopy, bright-field with gram staining and dark field microscopy). No annotated masks are available for these images, so no performance metrics are calculated; instead, the predictions are assessed qualitatively by visual inspection.\npar
+
+For the annotated test sets, segmentation performance is evaluated using pixel-based metrics. For the floc and filament classes, the intersection over union (IoU), precision, recall and F1 score are calculated from the number of true positive ($TP$), false positive ($FP$) and false negative ($FN$) pixels of each class:
+\begin{align}
+    \mathrm{IoU} &= \frac{TP}{TP+FP+FN}, & \\[1.5ex]
+    \mathrm{Precision} &= \frac{TP}{TP+FP}, \\[1.5ex]
+    \mathrm{Recall} &= \frac{TP}{TP+FN}, & \\[1.5ex]
+    \mathrm{F1} &= \frac{2 \cdot \mathrm{Precision} \cdot \mathrm{Recall}}{\mathrm{Precision} + \mathrm{Recall}}.
+\end{align}
+In addition, the mean IoU (mIoU) over all three classes and the pixel accuracy, defined as the fraction of correctly classified pixels over all classes, are reported. Because pixel-based metrics are sensitive to small deviations at object boundaries, which strongly affect thin structures such as filaments, the predicted masks are also inspected visually. The computational cost of the final model is reported based on the number of parameters, the number of \glspl{FLOP} for a $512\times512$ input image, and the average inference time per image on the GPU described above, measured with a batch size of one and including pre- and post-processing.\npar
+
+\subsection{Results and discussion}
+
+\subsubsection{Training behaviour}
+\label{sec:segmentation_results_training}
+
+Figure~\ref{fig:segmentation_loss_curves} shows the training and validation losses of the model trained on Dataset~A only and of the model trained on Datasets~A and~B combined. For the model trained on Dataset~A only, the training loss decreases steadily, whereas the validation loss reaches its minimum after only a few epochs and increases afterwards. The widening gap between training and validation loss indicates that the model starts to overfit the training data at an early stage. The increase in validation loss is largely caused by the cross-entropy term, while the Dice term remains approximately constant or even decreases slightly. This suggests that the model becomes increasingly overconfident in its incorrect predictions, which is penalised by the cross-entropy loss, while the overlap between predicted and annotated regions hardly deteriorates. Because early stopping is based on the total validation loss, training of this model is stopped at an early epoch, although the Dice validation loss would have favoured a later one. Retraining the final model on all images of Dataset~A for only this small number of epochs would likely result in an insufficiently trained model. Therefore, the final model trained on Dataset~A only is retrained for 15 epochs instead. \npar
+
+For the model trained on both datasets, the training loss remains higher, as the oversampled and more strongly augmented images of Dataset~B make the training data more difficult to fit. The validation loss, however, continues to decrease for a much larger number of epochs and reaches a lower minimum than for the model trained on Dataset~A only, with a much smaller gap between training and validation loss. Note that the validation set of this model additionally contains the three validation images of Dataset~B, so the validation losses of both models are not strictly comparable.\npar
+
+\begin{figure}[!ht]
+    \centering
+    \includegraphics[width=0.49\textwidth]{images/image_analysis/losses_B3_PCM.png}
+    \includegraphics[width=0.49\textwidth]{images/image_analysis/lossesB3_PCMandPil.png}
+    \caption{Training and validation losses (total, cross-entropy and Dice) per epoch for the model trained on Dataset~A only (left) and the model trained on Datasets~A and~B combined (right).}
+    \label{fig:segmentation_loss_curves}
+\end{figure}
+
+\subsubsection{Segmentation performance on the training datasets}
+\label{sec:segmentation_results_heldout}
+
+Table~\ref{tab:PCM_model_comparison} summarises the segmentation performance on the held-out selection set of Dataset A of the model trained on Dataset A only and the model trained on Datasets~A and~B combined, and Figure~\ref{fig:PCMandPil_model_comparison} shows example predictions for both Datasets~A and~B. The model trained on both datasets achieves higher values than the model trained on Dataset~A only for every metric. For the floc class, the differences are small (differences of 0.001--0.014). For the filament class, the differences are more pronounced, with an increase of 0.072 in IoU and 0.069 in F1 score. This result is somewhat unexpected, since a model trained exclusively on Dataset~A could be expected to perform at least as well on held-out images from the same source as a model that has to accommodate a second image source. A possible explanation is that the additional variability introduced by Dataset~B, together with the stronger augmentation applied to it, acts as a form of regularisation that reduces overfitting to the specific characteristics of Dataset~A. This is consistent with the training behaviour described in Section~\ref{sec:segmentation_results_training}: the model trained on Dataset~A only starts to overfit after a few epochs, whereas the model trained on both datasets shows a much smaller gap between training and validation loss.\npar
+
+Visual inspection of the predictions (Figure~\ref{fig:PCMandPil_model_comparison}) shows that the differences between the two models on the held-out images of Dataset~A are subtle, and both models produce very similar segmentation masks. Where differences occur, the model trained on Dataset~A only tends to miss parts of filaments and occasionally predicts holes within flocs that are absent in the annotation, the former being consistent with its lower filament recall. On the validation images of Dataset~B, both models segment filaments thicker than in the annotation. This effect is stronger for the model trained on Dataset~A only, which in some images clearly over-segments the filaments. In addition, this model occasionally misclassifies filaments as flocs at the transition between flocs and filaments.\npar
+
+Both models segment stalks of the ciliates as filaments, whereas the annotators labelled them as part of the flocs. This reflects a limitation of the chosen class definitions: the segmentation only distinguishes between background, flocs and filamentous bacteria, and does not account for other organisms or other classes such as inorganic particles or fibers. Adding such classes is possible in principle, but would considerably increase the complexity of the annotation and segmentation task.\npar
+
+\begin{table}[!ht]
+    \centering
+    \caption{Segmentation performance on the held-out selection set of Dataset~A with phase contrast images (magnification: 100×) for the development models (before retraining on all annotated images) trained on Dataset~A only and on Datasets~A and~B combined. The best value for each metric is shown in bold.}
+    \label{tab:PCM_model_comparison}
+    \footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{0.95}
+    \begin{tabular}{@{}llcc@{}}
+        \toprule
+        & \textbf{Metric} & \textbf{Trained on A} & \textbf{Trained on A+B} \\
+        \midrule
+        \multirow{4}{*}{Flocs}
+            & IoU       & 0.799 & \textbf{0.811} \\
+            & Precision & 0.865 & \textbf{0.879} \\
+            & Recall    & 0.913 & \textbf{0.914} \\
+            & F1        & 0.889 & \textbf{0.896} \\
+        \midrule
+        \multirow{4}{*}{Filaments}
+            & IoU       & 0.405 & \textbf{0.477} \\
+            & Precision & 0.553 & \textbf{0.631} \\
+            & Recall    & 0.602 & \textbf{0.661} \\
+            & F1        & 0.577 & \textbf{0.646} \\
+        \midrule
+        \multirow{2}{*}{Overall}
+            & mIoU           & 0.720 & \textbf{0.748} \\
+            & Pixel accuracy & 0.953 & \textbf{0.957} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+
+\begin{figure}[!ht]
+    \centering
+    \includegraphics[width=0.7\textwidth]{images/image_analysis/PCMandPil_model_comparison.png}
+    \caption{Example segmentation results on the test images of dataset A and validation dataset of dataset B. From left to right: original phase contrast images (magnification: 100×), manually annotated ground truth, prediction of the model trained on Dataset~A only, and prediction of the model trained on Datasets~A and~B combined (black: background; red: flocs; green: filamentous bacteria).}
+    \label{fig:PCMandPil_model_comparison}
+\end{figure}
+
+\subsubsection{Transferability to Aquafin phase contrast images}
+The transferability to Aquafin images is evaluated with the final models, which are retrained on all available annotated images of their respective training datasets, including the held-out selection set of Dataset~A (Section~\ref{sec:segmentation_results_training}). Table~\ref{tab:aquafin_model_comparison} summarises the segmentation performance of these models on the annotated Aquafin phase contrast test set, and Figure~\ref{fig:aquafin_model_comparison} shows example predictions. Both models segment the Aquafin images well, despite not having seen any Aquafin images during training. The model trained on Dataset~A only already achieves an mIoU of 0.773, a pixel accuracy of 0.951 and a floc F1 score of 0.924. The model trained on both datasets achieves higher values for every metric, with an mIoU of 0.833 and a pixel accuracy of 0.966. For the floc class, the improvements are moderate, ranging from 0.021 for precision to 0.053 for IoU. For the filament class, the improvements are considerably larger: filament IoU increases from 0.511 to 0.626, recall from 0.556 to 0.657 and F1 score from 0.676 to 0.770. The model trained on both datasets therefore detects a larger fraction of the annotated filament pixels, while also predicting fewer false-positive filament pixels (precision 0.862 versus 0.931). Visual inspection of the predictions (Figure~\ref{fig:aquafin_model_comparison}) shows that the differences between the models are mainly found in thin filaments and at floc boundaries. The model trained on Datasets~A only sometimes does not segment filaments or mistakes them for flocs, while the model trained on both datasets better distinguishes between these structures. \npar
+
+\begin{table}[!ht]
+    \centering
+    \caption{Segmentation performance on the independent Aquafin test set with phase contrast images (magnification: 100×) for the final models, retrained on all annotated images, trained on Dataset~A only and on Datasets~A and~B combined. The best value for each metric is shown in bold.}
+    \label{tab:aquafin_model_comparison}
+    \footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{0.95}
+    \begin{tabular}{@{}llcc@{}}
+        \toprule
+        & \textbf{Metric} & \textbf{Trained on A} & \textbf{Trained on A+B} \\
+        \midrule
+        \multirow{4}{*}{Flocs}
+            & IoU       & 0.859 & \textbf{0.912} \\
+            & Precision & 0.950 & \textbf{0.971} \\
+            & Recall    & 0.900 & \textbf{0.938} \\
+            & F1        & 0.924 & \textbf{0.954} \\
+        \midrule
+        \multirow{4}{*}{Filaments}
+            & IoU       & 0.511 & \textbf{0.626} \\
+            & Precision & 0.862 & \textbf{0.931} \\
+            & Recall    & 0.556 & \textbf{0.657} \\
+            & F1        & 0.676 & \textbf{0.770} \\
+        \midrule
+        \multirow{2}{*}{Overall}
+            & mIoU           & 0.773 & \textbf{0.833} \\
+            & Pixel accuracy & 0.951 & \textbf{0.966} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[!ht]
+    \centering
+    \includegraphics[width=0.8\textwidth]{images/image_analysis/aquafin_model_comparison.png}
+    \caption{Example segmentation results on the independent Aquafin test set with phase contrast images (magnification: 100×). From left to right: original image crop ($512\times512$ pixels), manually annotated ground truth, prediction of the model trained on Dataset~A only, and prediction of the model trained on Datasets~A and~B combined (black: background; red: flocs; green: filamentous bacteria).}
+    \label{fig:aquafin_model_comparison}
+\end{figure}
+
+These results show that the segmentation model transfers well to a new dataset that was not used during training. The images of the Aquafin test set originate from different treatment plants and a different microscope than the training data, yet the model trained on Dataset~A alone already segments flocs accurately and detects the majority of the filaments with high precision for phase-contrast images acquired at the same magnification as the training data. The lower IoU and recall for filamentous bacteria compared with flocs are expected, since filaments are thin structures for which small deviations at the boundaries have a large effect on pixel-based metrics. Moreover, the exact extent of filaments, particularly where they protrude from or are embedded in flocs, is difficult to delineate consistently during manual annotation. Part of the remaining error may therefore reflect ambiguity in the ground truth rather than errors of the model.\npar
+
+The addition of Dataset~B to the training data improves transferability, in particular for the segmentation of filamentous bacteria, for which IoU, recall and F1 score increase by approximately 0.1. The improvement on the Aquafin test set is larger than on the held-out images of Dataset~A (Section~\ref{sec:segmentation_results_heldout}). Both comparisons are, however, made with different versions of the models: the development models for the held-out set and the final, retrained models for the Aquafin test set, the latter including the model trained on Dataset~A only for a fixed number of 15 epochs. Keeping this in mind, the larger improvement on the Aquafin test set indicates that the added variability in sludge characteristics and acquisition conditions is especially beneficial for images from a new source. Part of this improvement may, however, also be explained by the annotation: the Aquafin test set and Dataset~B were annotated by the same person following the same procedure, so the model trained on both datasets may have partly adopted the annotation style that is also used for the test set. Moreover, the test set is small (20 image crops), and each model was trained only once, so part of the differences may be attributed to random variation between training runs. Overall, the results suggest that a single, sufficiently large annotated dataset can already yield a reasonably transferable segmentation model for images acquired under comparable conditions, and that adding even a small number of annotated images from another source can substantially improve its robustness.\npar
+
+\subsubsection{Transferability to other magnifications and microscopy techniques}
+
+Given the good transferability to phase-contrast images at 100× magnification, the model is also applied to Aquafin images acquired at a higher magnification (1000×, Figure~\ref{fig:segmentation_other_magnification}) and with other microscopy techniques (Figure~\ref{fig:segmentation_other_microscope}). Since no annotated masks are available for these images, the predictions are assessed qualitatively by visual inspection.\npar
+
+\begin{figure}[!ht]
+    \centering
+    \includegraphics[width=0.8\textwidth]{images/image_analysis/phasecontrast_1000x.png}
+    \caption{Example segmentation result for a phase-contrast image from the Aquafin dataset acquired at a higher magnification (1000×) than the training data. No annotated mask is available for this image. From left to right: original image, segmentation prediction of the model, and an overlay of the original image and the segmentation (black: background; red: flocs; green: filamentous bacteria).}
+    \label{fig:segmentation_other_magnification}
+\end{figure}
+
+\begin{figure}[!ht]
+    \centering
+    \includegraphics[width=0.8\textwidth]{images/image_analysis/non_phasecontrast_prediction_other.png}
+    \caption{Example segmentation results on the independent Aquafin test set with non-phase contrast images: bright field with gram staining (100x) (top), bright field without staining (100x) (middle), and dark field (40x) (bottom). From left to right: original image, segmentation prediction of the model, and an overlay of the original image and the segmentation (black: background; red: flocs; green: filamentous bacteria).}
+    \label{fig:segmentation_other_microscope}
+\end{figure}
+
+For the phase-contrast image at 1000× magnification, the model recognizes the parts of some flocs and filaments. Some filaments and flocs are missed, but these appear somewhat out of focus, which also makes them difficult to delineate visually. This suggests that the model is reasonably robust to changes in magnification within the same microscopy technique. For the three other microscopy techniques, the model misses part of the flocs. In the bright-field images, both with and without staining, some parts of the flocs are not recognised, whereas in the dark-field image mainly the smaller flocs are missed. The latter can be explained by the lower magnification of the dark-field image, which results in flocs that are smaller in pixels than those in the training data. Filaments, on the other hand, are segmented reasonably well, particularly in the bright-field image.\npar
+
+These results are promising, considering that these images differ substantially from the training data in colour, contrast and, for the dark-field image, magnification. They indicate that the features learned by the model are, to some extent, transferable to other microscopy techniques, although fine-tuning on a limited number of annotated images from these techniques is needed for reliable segmentation. If successful, such a model could replace the image-specific segmentation steps of conventional \gls{QIA}, which typically require manual tuning for each microscope, staining and magnification.\npar
+
+\subsubsection{Computational cost}
+The final models contain 44.3~M parameters and require 32.4~GFLOPs per $512\times512$ crop, with an average inference time of 0.025~s per crop on the used GPU.\npar
+
+% =====================================================================
+\section{Extracting sludge properties from microscopic images}
+\label{sec:sludge_properties}
+
+\subsection{Prediction targets}
+\label{sec:prediction_targets}
+The models in this section are developed on the curated Aquafin dataset (Section~\ref{sec:dataset_aquafin}). This dataset consists of 2\,591 microscopic inspections of activated sludge samples from Aquafin's \glspl{wrrf}, which are carried out by the laboratory when an operational issues arises at a \gls{wrrf}, when the sludge quality needs to be investigated or when a specific project is taking place. Each inspection is linked to the microscopic images acquired during that inspection and to the observations that the laboratory technician recorded for the sample (Section~\ref{sec:aquafin_structure}). The set of observations recorded is not the same for all inspections. An internal protocol determines which sludge characteristics the laboratory technician assesses, based on the reason that the sample was submitted, whether earlier inspections were carried out for the same \gls{wrrf}, on the problem reported by its operators and on the suspected cause of that problem. The recorded observations therefore differ between inspections and comprise both qualitative assessments and quantitative assessments. The laboratory technician will for example assess the abundance of different types of organisms, floc characteristics, presence of anorganic materials, Some inspections are complemented with additional laboratory analyses, such as the \gls{mlss} concentration, a visual assessment of the sample and, the concentration of metals. This raises the question of which of these types of information can be extracted automatically from the microscopic images. To address this question, a subset of the recorded observations is selected as prediction targets, and models are developed to predict these targets directly from the images.\npar
+
+Five prediction targets are considered. Four of them are sludge characteristics assessed during the microscopic inspection: floc size, filament abundance, the effect of filamentous bacteria on floc structure, and floc structure. These characteristics were selected in consultation with the laboratory technicians and process engineers of Aquafin, as they are both relevant for process operation and expected to be visible in microscopic images. The fifth target is the \gls{SVI}, a process parameter that is measured independently of the inspection. Together, the targets range from directly measurable morphological properties, through qualitative expert assessments, to a process-level parameter.\npar
+
+The first target, \textbf{floc size}, is measured during the inspection with an eyepiece micrometer. Flocs are assigned to three size classes, small ($<\SI{150}{\micro\metre}$), medium (150--\SI{500}{\micro\metre}) and large ($>\SI{500}{\micro\metre}$), complemented with a fourth class for dispersed flocs without a clearly defined size. The floc size is recorded as the percentage of flocs in each class and is therefore treated as a regression target.\npar
+
+The second target, \textbf{filament abundance}, is an important indicator of sludge quality. It is scored by comparing several fields of view of the slide with reference images, since filaments may form large tangles in some parts of the sample while being scarce in others. The scoring scale comprises five levels: rare, few, moderate, many and excessive, where a few to moderate number of filaments is considered normal for activated sludge. Because the scores ``rare'' and ``few'' occur in only a small number of inspections, these inspections are excluded, and filament abundance is treated as a classification task with the classes moderate, many and excessive.\npar
+
+Besides their abundance, the \textbf{effect of filamentous bacteria on the floc structure} is assessed, as this largely determines their impact on sludge settleability. Five classes are distinguished: no effect; bridging, in which flocs are connected by filaments; open floc structure; constriction, in which flocs are entangled in a mass of filaments; and dominance. Constriction is characterised by a heterogeneous distribution of filaments, with some flocs containing many filaments and others virtually none; such entangled flocs are easily washed out of the secondary clarifier. Although most sludges exhibit a combination of these effects, only the most prevalent one is recorded. No effect and bridging (in combination with a moderate filament abundance) are generally considered favourable, whereas constriction and dominance are always considered unfavourable because they impair settleability.\npar
+
+The fourth target, \textbf{floc structure}, describes the internal structure of the flocs and distinguishes between compact and diffuse flocs, based primarily on the presence of open spaces within the floc. Compact flocs appear dark and opaque, with few or no visible open spaces, whereas diffuse flocs appear light and transparent, with clearly visible open spaces.\npar
+
+In contrast to these four targets, the \textbf{\gls{SVI}} is not a microscopic observation but a process parameter that is measured routinely by the operators of the \glspl{wrrf}. It is a widely used indicator of sludge settleability, which is closely related to floc morphology and filament abundance. Including the \gls{SVI} as a target therefore makes it possible to evaluate whether process-relevant information can be predicted directly from microscopic images. Each inspection is linked to the \gls{SVI} measurement of the same \gls{wrrf} that is closest in time to the sampling date, within a window of $\pm$10 days; when two measurements are equally close, the earlier one is used. Inspections without an \gls{SVI} measurement within this window are not assigned an \gls{SVI} value.\npar
+
+The labels available for these targets have several limitations. First, all labels are defined at the inspection level and not for individual images. The technician's assessment is made by examining one or more slides under the microscope, so the stored images represent only a selection of the fields of view on which the labels are based. Second, not every characteristic is assessed during every inspection, and a missing label does not indicate the absence of a phenomenon but only that it was not assessed. Third, the labels are not standardised: the qualitative targets rely on visual comparison with reference images and on expert judgement, and repeated assessments of the same sample are not routinely available. To estimate the resulting subjectivity, a subset of the inspections is independently re-annotated (Section~\ref{sec:label_agreement}). Finally, the \gls{SVI} is not measured on the same sample as the microscopic inspection, but on a sample taken up to 10 days earlier or later.\npar
+
+Because not every characteristic is assessed during every inspection, the number of available inspections and images differs between the prediction targets (Table~\ref{tab:prediction_targets}). The data are split temporally at the inspection level: inspections sampled before April 2026 are used for model development, i.e.\ for training and model selection, whereas inspections sampled from April 2026 onwards form a separate test set for the evaluation of the final models. All images of an inspection are assigned to the same subset. Since the labels are defined at the inspection level, predictions for individual images are aggregated into a single prediction per inspection, which is the level at which the models are evaluated.\npar
+
+\begin{table}[ht!]
+\centering
+\small % Use a slightly smaller font size
+\begin{threeparttable}  % Groups the caption, table and footnotes together
+\caption{Prediction targets and available data in the Aquafin dataset, with the available data reported as the number of images and the number of inspections.}
+\label{tab:prediction_targets}
+\setlength{\tabcolsep}{5pt}
+\begin{tabularx}{\textwidth}{@{}
+    >{\raggedright\arraybackslash}p{2.9cm}
+    l
+    >{\raggedright\arraybackslash}X
+    S[table-format=4.0] S[table-format=3.0]
+    S[table-format=4.0] S[table-format=3.0]
+@{}}
+\toprule
+ & & &
+ \multicolumn{2}{c}{Images} &
+ \multicolumn{2}{c}{Inspections} \\
+\cmidrule(lr){4-5} \cmidrule(l){6-7}
+Target & Task & Classes / unit &
+ {Train} & {Test} & {Train} & {Test} \\
+\midrule
+Floc size                         & Regression\tnote{a} & Small, Medium, Large, Dispersed                       & 3012 & 426 &  594 &  86 \\
+\addlinespace
+Filament abundance                & Classification      & Moderate, Many, Excessive                             & 3921 & 504 &  846 & 101 \\
+\addlinespace
+Filament effect on floc structure & Classification      & No effect, Bridging, Opening, Constriction, Dominance & 3897 & 492 &  842 & 100 \\
+\addlinespace
+Floc structure                    & Classification      & Compact, Diffuse                                      & 3995 & 506 &  861 & 101 \\
+\addlinespace
+\gls{SVI}                         & Regression          & \si{\milli\litre\per\gram}                            & 6488 & 612 & 1522 & 122 \\
+\bottomrule
+\end{tabularx}
+\begin{tablenotes}[flushleft]
+\footnotesize
+\item[a] Regression on the percentage of each size class.
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\subsection{Methods}
+
+\subsubsection{Label agreement}
+\label{sec:label_agreement}
+The labels of the qualitative prediction targets rely on expert judgement and may therefore differ between technicians. To quantify this subjectivity, a subset of the inspections is independently re-annotated for filament abundance by two human annotators. The re-annotated subset consists of 75 inspections from the train period. These inspections are not selected at random. An initial version of the filament abundance model was first trained on the original labels. Among the inspections for which its prediction differed from the original label, the 75 with the highest prediction confidence were selected for re-annotation. After re-annotation, the labels of these inspections were corrected by majority vote, treating the original label as a third annotator: each inspection was assigned the class chosen by at least two of the three annotators. The model was subsequently retrained on the corrected labels. The subset therefore focuses on inspections with potentially doubtful labels, and the agreement obtained on it is not representative of the dataset as a whole. Each inspection is re-annotated by two annotators, the author and a laboratory technician of Aquafin, independently of each other and blind to the original label. The annotators use the same class definitions as the original assessment. However, they base their assessment only on the stored images of the inspection, whereas the original label was assigned by examining the slide under the microscope.\npar
+
+Agreement is quantified pairwise, between the two human annotators and between each annotator and the original label, using the percent agreement and the weighted Cohen's kappa \citep{cohen1968weighted}. The percent agreement is the fraction of inspections to which both raters assign the same class. The weighted kappa corrects this agreement for the agreement expected by chance and takes the ordinal nature of the classes into account, so that a disagreement between distant classes (e.g.\ moderate versus excessive) is penalised more heavily than one between neighbouring classes. For two raters and $k$ ordered classes, it is defined as
+\begin{equation}
+    \kappa_w = 1 - \frac{\sum_{i=1}^{k}\sum_{j=1}^{k} w_{ij}\, o_{ij}}{\sum_{i=1}^{k}\sum_{j=1}^{k} w_{ij}\, e_{ij}},
+    \qquad
+    w_{ij} = \frac{(i-j)^2}{(k-1)^2},
+\end{equation}
+where $o_{ij}$ is the observed proportion of inspections assigned to class $i$ by the first rater and to class $j$ by the second, $e_{ij}$ is the proportion expected by chance, calculated as the product of the marginal proportions of class $i$ for the first rater and class $j$ for the second, and $w_{ij}$ are quadratic disagreement weights. Here, $k=3$, with the classes moderate, many and excessive. A value of 1 indicates perfect agreement, 0 indicates agreement equal to chance, and negative values indicate agreement below chance. The kappa values can be interpreted using the scale of \citet{landis1977}: values below 0 indicate no agreement, 0--0.20 slight, 0.21--0.40 fair, 0.41--0.60 moderate, 0.61--0.80 substantial, and 0.81--1 almost perfect agreement.\npar
+
+\subsubsection{\gls{QIA}-based models}
+
+
+\subsubsection{SegFormer-based models}
+
+\subsubsection{\gls{vit}-based models}
+
+\subsubsection{\gls{dino}-based models}
+
+\subsection{Results and discussion}
+
+\subsubsection{Label agreement}
+\label{sec:label_agreement_results}
+
+
+
+
+
+Table~\ref{tab:label_agreement} summarises the pairwise agreement on filament abundance for the 75 re-annotated inspections. 
+
+\npar
+
+\begin{table}[ht!]
+    \centering
+    \caption{Pairwise agreement on filament abundance between the two annotators and the original labels of the Aquafin laboratory technicians for the 75 re-annotated inspections, expressed as percent agreement and quadratic weighted Cohen's kappa ($\kappa_w$).}
+    \label{tab:label_agreement}
+    \small
+    \begin{tabular}{@{}lcc@{}}
+        \toprule
+        Pair & Agreement (\%) & $\kappa_w$ \\
+        \midrule
+        Annotator 1 vs.\ annotator 2    & 72.0 & 0.726 \\
+        Original label vs.\ annotator 1 & 34.7 & 0.380 \\
+        Original label vs.\ annotator 2 & 34.7 & 0.452 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsubsection{Prediction of sludge properties}
+% TODO: compare model performance with the label agreement above.
+
+Predict labels: Compare prediction based on
+
+--QIA metrics (state-of-the-art in WWT, baseline)
+% voor QIA is het veel beter om mean te nemen, max is niet goed, het gaat over spreiding en niet het maximale dat je ziet
+--SegFormer as model backbone
+
+--ViT (state-of-the-art in ML)
+
+--dino
+
+The labels are only weakly linked to individual images: all images of an inspection inherit the same label, although a single field of view does not necessarily reflect the characteristic of the sample as a whole. For instance, a sample assessed as having excessive filaments may still contain images in which few filaments are visible. 
+
+
+% for filament abundance --> 75 labels are corrected and 45 are put in the test dataset (that's why this is performing better than CV)
+% effect on floc structure: bad prediction in macro f1 because of class imbalance: excessive labels are low --> distribution over classes rapporteren!
+%also discuss here: labels are more likely to exist for problematic sludges.  If inspections are mainly requested when there is a problem, the whole dataset, not just individual labels, leans towards problematic sludges. The models might then behave differently when used for routine monitoring
+% vlokgrootte: grote difficult to predict because of they are not on the image
+
+% SVI: invloeden: transport en temmperatuur beinvloed het staal te veel om in het labo SVI te meten. anorganische fractie beinvloed SVI heel veel, ook first flush, oppervlakte water beinvloed veel, per station zal ook veel invloed hebben. zou vb interessant zijn om degene die niet voorspeld kunnen worden verder te onderzoeken, dan kan aquafin bepalen welke andere factoren invloed op svi hebben
+
+% =====================================================================
+
+\section{Explainability of image-based predictions}
+\label{sec:image_to_advice}
+
+\subsection{Data}
+
+
+\subsection{Methods}
+
+
+\subsection{Results and discussion}
+
+
+% =====================================================================
+\section{Generating textual descriptions from microscopic images}
+\label{sec:image_to_text}
+
+\subsection{Data}
+\label{sec:textual_descriptions}
+For a subset of the inspections, additional documentation is available in the form of Word documents describing the microscopic observations. These documents can contain image captions with textual descriptions of individual images, but their structure and level of detail vary considerably between inspections. Some documents contain only short descriptions, whereas others include detailed observations covering several types of information. The terminology used in these descriptions also varies across the dataset.
+
+\subsection{Methods}
+
+
+\subsection{Results and discussion}
+
+Vision-text
+
+Check if advies tekst can be generated by LLM based on images (and extra input)
+
+
+
+
+
+\section{Conclusion}
